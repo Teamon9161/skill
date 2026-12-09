@@ -323,7 +323,14 @@ fn detectSkillSupport(
 }
 
 fn addLocal(ctx: *Context, spec: source_spec.LocalSpec, candidate_list: []const agents.Candidate, filter: agents.AgentFilter) !void {
-    const abs_path = try absolutePath(ctx.allocator, ctx.io, spec.path);
+    const abs_path = absolutePath(ctx.allocator, ctx.io, spec.path) catch |err| switch (err) {
+        error.FileNotFound, error.NotDir => {
+            try io_util.eprintln(ctx.io, &.{ "'", spec.path, "' is not a known alias or an existing local directory." });
+            try io_util.eprintln(ctx.io, &.{"hint: use @owner/repo for a GitHub skill (e.g. skill -A @owner/repo), or add an alias in $SKILL_HOME/config.toml."});
+            return error.SourceNotFound;
+        },
+        else => return err,
+    };
     defer ctx.allocator.free(abs_path);
 
     const skill_supported = try detectSkillSupport(ctx.allocator, ctx.io, abs_path, candidate_list);

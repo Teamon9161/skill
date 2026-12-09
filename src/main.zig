@@ -68,9 +68,34 @@ pub fn main(init: std.process.Init) !u8 {
 }
 
 fn printError(io: std.Io, err: anyerror) !void {
-    var buf: [256]u8 = undefined;
-    const msg = std.fmt.bufPrint(&buf, "error: {s}\n", .{@errorName(err)}) catch "error\n";
+    var buf: [512]u8 = undefined;
+    const msg = if (describeError(err)) |text|
+        std.fmt.bufPrint(&buf, "error: {s} ({s})\n", .{ text, @errorName(err) }) catch "error\n"
+    else
+        std.fmt.bufPrint(&buf, "error: {s}\n", .{@errorName(err)}) catch "error\n";
     try std.Io.File.writeStreamingAll(.stderr(), io, msg);
+}
+
+fn describeError(err: anyerror) ?[]const u8 {
+    return switch (err) {
+        error.SourceNotFound => "skill source not found",
+        error.PluginCliNotFound => "required agent CLI is not installed",
+        error.PluginCommandFailed => "agent plugin command failed; see its output above",
+        error.GitNotFound => "git is not installed or not on PATH",
+        error.GitFailed => "git command failed; see its output above",
+        error.UnsupportedSkillLayout => "no SKILL.md found (expected at the root, in skills/, or in .agents/skills/)",
+        error.SkillNotFound => "no installed skill matches",
+        error.LinkConflict => "an agent skill directory already has a different file or link with that name",
+        error.LinkCreateFailed => "could not create the skill link",
+        error.InvalidSpec => "invalid source; expected @owner/repo[/path], <source>@owner/repo[/path], an alias, or a local path",
+        error.UnknownSource => "unknown source label; add it to $SKILL_HOME/config.toml",
+        error.InvalidConfig => "invalid config.toml",
+        error.UnknownAgent => "unknown agent id",
+        error.InvalidAgentSelection => "invalid agent selection",
+        error.FileNotFound => "a required file or directory was not found",
+        error.AccessDenied, error.PermissionDenied => "permission denied",
+        else => null,
+    };
 }
 
 test {

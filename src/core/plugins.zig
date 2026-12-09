@@ -155,13 +155,21 @@ fn runPluginCli(allocator: std.mem.Allocator, io: std.Io, backend: []const u8, s
     try args.append(allocator, backend);
     try args.appendSlice(allocator, subcommand);
 
-    const result = try std.process.run(allocator, io, .{
+    const result = std.process.run(allocator, io, .{
         .argv = args.items,
         .cwd = if (cwd) |path| .{ .path = path } else .inherit,
         .stdout_limit = .limited(1024 * 1024),
         .stderr_limit = .limited(1024 * 1024),
         .expand_arg0 = .expand,
-    });
+    }) catch |err| switch (err) {
+        error.FileNotFound => {
+            var buf: [512]u8 = undefined;
+            const msg = std.fmt.bufPrint(&buf, "'{s}' command not found on PATH; skill needs it to manage this agent's plugin.\nhint: install {s} and retry, or pass --git to link the skill without the plugin CLI.\n", .{ backend, backend }) catch "plugin command not found on PATH\n";
+            std.Io.File.writeStreamingAll(.stderr(), io, msg) catch {};
+            return error.PluginCliNotFound;
+        },
+        else => return err,
+    };
     errdefer allocator.free(result.stdout);
     errdefer allocator.free(result.stderr);
 
